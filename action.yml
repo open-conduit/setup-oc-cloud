@@ -1,0 +1,12 @@
+name: Set up oc-cloud
+description: Puts oc-cloud, the command line for Open Conduit Cloud, on PATH. The action's tag is oc-cloud's version.
+author: Open Conduit
+branding:
+  icon: terminal
+  color: blue
+outputs:
+  version:
+    description: The version of oc-cloud that was set up
+runs:
+  using: node24
+  main: setup.mjs

@@ -1,0 +1,26 @@
+{
+  "name": "@open-conduit/oc-cloud",
+  "version": "0.1.0",
+  "description": "Open Conduit Cloud from the command line: submit Work, wait for it, and take its result.",
+  "license": "MIT",
+  "homepage": "https://github.com/open-conduit/setup-oc-cloud#readme",
+  "bugs": {
+    "url": "https://github.com/open-conduit/setup-oc-cloud/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/open-conduit/setup-oc-cloud.git",
+    "directory": "package"
+  },
+  "type": "module",
+  "bin": {
+    "oc-cloud": "oc-cloud.mjs"
+  },
+  "files": [
+    "oc-cloud.mjs",
+    "THIRD_PARTY_LICENSES"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}

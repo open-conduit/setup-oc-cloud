@@ -1,0 +1,69 @@
+name: publish
+
+# Publishes package/ to npm as @open-conduit/oc-cloud when a version is
+# tagged, then makes the GitHub release with the same tarball and its
+# checksum. The tag is pushed by Open Conduit's release workflow, after an
+# owner approves it.
+#
+# npm trusts this workflow by its repository and file name (trusted
+# publishing), so there is no npm token, and it adds the provenance itself.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: "bash -euo pipefail {0}"
+
+jobs:
+  npm:
+    # npm takes trusted publishes only from GitHub's own runners.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: The tag is the package's version
+        run: |
+          version=$(node -p 'require("./package/package.json").version')
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::$GITHUB_REF_NAME isn't v$version"; exit 1; }
+      # A prerelease (0.2.0-rc.1) goes to `next`, so nobody gets it unasked.
+      - name: Publish
+        run: |
+          tag=latest
+          case "$GITHUB_REF_NAME" in *-*) tag=next ;; esac
+          npm publish ./package --access public --tag "$tag"
+
+  release:
+    needs: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm pack ./package
+          sha256sum open-conduit-oc-cloud-*.tgz > SHA256SUMS
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "${flags[@]}" \
+            open-conduit-oc-cloud-*.tgz SHA256SUMS
