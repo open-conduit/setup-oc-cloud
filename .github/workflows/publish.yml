@@ -2,8 +2,8 @@ name: publish
 
 # Publishes package/ to npm as @open-conduit/oc-cloud when a version is
 # tagged, then makes the GitHub release with the same tarball and its
-# checksum. The tag is pushed by Open Conduit's release workflow, after an
-# owner approves it.
+# checksum. Open Conduit's release workflow pushes the tag. Nothing waits for
+# approval: a pushed tag goes live on npm.
 #
 # npm trusts this workflow by its repository and file name (trusted
 # publishing), so there is no npm token, and it adds the provenance itself.

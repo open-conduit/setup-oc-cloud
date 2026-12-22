@@ -521,8 +521,9 @@ var createCloudClient = ({
     ...fetch2 === void 0 ? {} : { fetch: fetch2 }
   });
   api.use({
-    onRequest: ({ request: request2 }) => {
-      request2.headers.set("authorization", `Bearer ${token}`);
+    onRequest: async ({ request: request2 }) => {
+      const bearer = typeof token === "string" ? token : await token();
+      request2.headers.set("authorization", `Bearer ${bearer}`);
       request2.headers.set("user-agent", userAgent);
       return request2;
     }
@@ -672,6 +673,26 @@ var createCloudClient = ({
     }
   };
 };
+var exchangeOidcToken = ({
+  baseUrl,
+  trustId,
+  token,
+  fetch: fetch2,
+  userAgent = "oc-cloud-client"
+}) => {
+  const api = createClient({
+    baseUrl,
+    headers: { "user-agent": userAgent },
+    ...fetch2 === void 0 ? {} : { fetch: fetch2 }
+  });
+  return unwrap(
+    api.POST("/v1/oidc-trusts/{trustId}/exchange", {
+      params: { path: { trustId } },
+      body: { token }
+    })
+  );
+};
+var trustAudience = (trustId) => `openconduit:trust:${trustId}`;
 var retryable = (err) => err.status === 503 || err.status === 429 || err.status === 502;
 
 // src/cli.ts
@@ -950,6 +971,77 @@ var logout = async (context) => {
   log("Logged out: the credential is revoked and removed.\n");
 };
 
+// src/oidc.ts
+var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var early = 6e4;
+var githubIdentity = ({
+  apiUrl,
+  trustId: named,
+  env,
+  fetch: fetch2,
+  userAgent,
+  now
+}) => {
+  if (!uuid.test(named)) {
+    throw new Failure(
+      exitCodes.usage,
+      "OC_OIDC_TRUST isn't a CI trust's id. Copy it from the dashboard's API credentials page."
+    );
+  }
+  const trustId = named.toLowerCase();
+  const requestUrl = env("ACTIONS_ID_TOKEN_REQUEST_URL");
+  const requestToken = env("ACTIONS_ID_TOKEN_REQUEST_TOKEN");
+  if (requestUrl === void 0 || requestToken === void 0) {
+    throw new Failure(
+      exitCodes.usage,
+      "OC_OIDC_TRUST is set, but this job can't ask GitHub for an identity token. Give it `permissions: id-token: write` (a pull request from a fork never has it)."
+    );
+  }
+  const identityToken = async () => {
+    const url = new URL(requestUrl);
+    url.searchParams.set("audience", trustAudience(trustId));
+    const res = await fetch2(
+      new Request(url, {
+        headers: {
+          authorization: `Bearer ${requestToken}`,
+          accept: "application/json",
+          "user-agent": userAgent
+        }
+      })
+    );
+    const body = await res.json().catch(() => void 0);
+    if (res.ok && typeof body?.value === "string") return body.value;
+    throw new CloudApiError(
+      res.ok || res.status >= 500 ? 502 : res.status,
+      {
+        error: "id_token_unavailable",
+        message: `GitHub didn't give this job an identity token (it answered ${String(res.status)}).`
+      },
+      res.headers
+    );
+  };
+  const exchange = async () => {
+    const asked = now();
+    const { token, credential } = await exchangeOidcToken({
+      baseUrl: apiUrl,
+      trustId,
+      token: await identityToken(),
+      fetch: fetch2,
+      userAgent
+    });
+    const lasts = Date.parse(credential.expiresAt) - Date.parse(credential.createdAt);
+    return { token, until: asked + lasts - early };
+  };
+  let current;
+  return async () => {
+    const held = await current?.catch(() => void 0);
+    if (held !== void 0 && now() < held.until) return held.token;
+    const next = exchange();
+    current = next;
+    return (await next).token;
+  };
+};
+
 // src/transcript.ts
 var fields = (value) => typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
 var list = (value) => Array.isArray(value) ? value.map(fields) : [];
@@ -1135,8 +1227,10 @@ var defaultApiUrl = "https://api.app.openconduit.net";
 var usage = `oc-cloud: Open Conduit Cloud from CI, through the public API.
 
 \`oc-cloud login\` gets a credential through your browser and keeps it for you.
-In CI, set OC_API_TOKEN (an occ_\u2026 machine credential) instead: it always wins
-over a login, and is never taken from a flag. The API is OC_API_URL or --api-url (${defaultApiUrl}).
+In GitHub Actions, set OC_OIDC_TRUST to a CI trust's id and give the job
+\`permissions: id-token: write\`: no secret is needed. Anywhere else, set
+OC_API_TOKEN (an occ_\u2026 machine credential): it always wins, and is never taken
+from a flag. The API is OC_API_URL or --api-url (${defaultApiUrl}).
 The workspace is --workspace or OC_WORKSPACE: an id, a slug or an exact name.
 
   oc-cloud login [--no-browser] [--timeout 10m]
@@ -1212,7 +1306,7 @@ var parseDuration = (text) => {
   const ms = { ms: 1, s: 1e3, m: 6e4, h: 36e5 }[unit] ?? 1e3;
   return Math.round(n * ms);
 };
-var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var uuid2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var finished = /* @__PURE__ */ new Set(["completed", "failed", "cancelled"]);
 var handBack = /* @__PURE__ */ new Set(["handoff"]);
 var defaultWorkKey = (env, body) => {
@@ -1370,18 +1464,30 @@ ${usage}`);
       } else {
         await logout(context);
       }
-      if (env("OC_API_TOKEN") !== void 0) {
-        deps.log("OC_API_TOKEN is set, and is used instead of a login.\n");
+      for (const name of ["OC_API_TOKEN", "OC_OIDC_TRUST"]) {
+        if (env(name) !== void 0) {
+          deps.log(`${name} is set, and is used instead of a login.
+`);
+        }
       }
       return exitCodes.ok;
     }
     const given = env("OC_API_TOKEN");
-    const stored = given === void 0 ? await deps.login?.store.get(apiUrl) : void 0;
-    const token = given ?? stored?.token;
+    const trust = env("OC_OIDC_TRUST");
+    const identity = given === void 0 && trust !== void 0 ? githubIdentity({
+      apiUrl,
+      trustId: trust,
+      env,
+      fetch: deps.fetch ?? ((request2) => fetch(request2)),
+      userAgent,
+      now
+    }) : void 0;
+    const stored = given === void 0 && identity === void 0 ? await deps.login?.store.get(apiUrl) : void 0;
+    const token = given ?? identity ?? stored?.token;
     if (token === void 0) {
       throw new Failure(
         exitCodes.usage,
-        "There's no credential: run `oc-cloud login`, or in CI set OC_API_TOKEN to a machine credential (occ_\u2026) from your CI's secrets."
+        "There's no credential: run `oc-cloud login`, or in CI set OC_OIDC_TRUST to a CI trust's id (GitHub Actions), or OC_API_TOKEN to a machine credential (occ_\u2026) from your CI's secrets."
       );
     }
     usingLogin = stored !== void 0;
@@ -1398,7 +1504,7 @@ ${usage}`);
           "Name the workspace with --workspace or OC_WORKSPACE (its id, slug or exact name)."
         );
       }
-      if (uuid.test(named)) {
+      if (uuid2.test(named)) {
         return retrying(
           "reading the workspace",
           () => client.workspaces.get(named),
@@ -2161,6 +2267,6 @@ var code = await runCli(process.argv.slice(2), {
     ask,
     hostname: hostname()
   },
-  ...false ? {} : { version: "0.1.0" }
+  ...false ? {} : { version: "0.2.0" }
 });
 process.exitCode = code;

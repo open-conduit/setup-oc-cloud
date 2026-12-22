@@ -14,10 +14,10 @@ oc-cloud --version
 In GitHub Actions:
 
 ```yaml
-- uses: open-conduit/setup-oc-cloud@v0.1.0
+- uses: open-conduit/setup-oc-cloud@v0.2.0
 ```
 
-In another CI, install a pinned version: `npm install --global @open-conduit/oc-cloud@0.1.0`. It is one file with no dependencies.
+In another CI, install a pinned version: `npm install --global @open-conduit/oc-cloud@0.2.0`. It is one file with no dependencies.
 
 ## Sign in
 
@@ -31,7 +31,9 @@ oc-cloud workspace get
 
 Approving needs an owner or admin of your org. Over SSH, use `oc-cloud login --no-browser`. `oc-cloud logout` revokes the credential and removes it.
 
-In CI, an owner or admin issues a credential (`occ_…`) on the dashboard's API credentials page. Keep it in the CI's secrets and pass it to the step as `OC_API_TOKEN`, which wins over a login. There is no `--token` flag, because a flag shows in logs and the process list.
+In GitHub Actions, an owner or admin makes a CI trust on the dashboard's API credentials page, saying which repository and branch or environment may get in. Give the job `permissions: id-token: write` and set `OC_OIDC_TRUST` to the trust's id: there is no secret to keep.
+
+In another CI, an owner or admin issues a credential (`occ_…`) on the dashboard's API credentials page. Keep it in the CI's secrets and pass it to the step as `OC_API_TOKEN`, which wins over a login. There is no `--token` flag, because a flag shows in logs and the process list.
 
 Reading Work needs the `view` role, submitting and cancelling it `operate`, and changing config `admin`.
 
