@@ -1,6 +1,6 @@
 {
   "name": "@open-conduit/oc-cloud",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Open Conduit Cloud from the command line: submit Work, wait for it, and take its result.",
   "license": "MIT",
   "homepage": "https://github.com/open-conduit/setup-oc-cloud#readme",

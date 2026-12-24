@@ -1310,7 +1310,13 @@ var uuid2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var finished = /* @__PURE__ */ new Set(["completed", "failed", "cancelled"]);
 var handBack = /* @__PURE__ */ new Set(["handoff"]);
 var defaultWorkKey = (env, body) => {
-  const { GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_JOB } = env;
+  const {
+    GITHUB_REPOSITORY,
+    GITHUB_RUN_ID,
+    GITHUB_RUN_ATTEMPT,
+    GITHUB_JOB,
+    RUNNER_NAME
+  } = env;
   if (GITHUB_RUN_ID === void 0 || GITHUB_RUN_ID === "") return void 0;
   const attempt = GITHUB_RUN_ATTEMPT ?? "1";
   const digest = createHash2("sha256").update(
@@ -1319,6 +1325,7 @@ var defaultWorkKey = (env, body) => {
       GITHUB_RUN_ID,
       attempt,
       GITHUB_JOB ?? "",
+      RUNNER_NAME ?? "",
       body
     ])
   ).digest("hex");
@@ -1517,7 +1524,10 @@ ${usage}`);
         until
       );
       const bySlug = workspaces.filter((w) => w.slug === named);
-      const matches = bySlug.length > 0 ? bySlug : workspaces.filter((w) => w.name === named);
+      const byFormer = workspaces.filter((w) => w.formerSlugs.includes(named));
+      const byName = workspaces.filter((w) => w.name === named);
+      const staying = byName.filter((w) => w.status !== "stopping");
+      const matches = [bySlug, byFormer, staying].find((found) => found.length > 0) ?? byName;
       const [only, ...others] = matches;
       if (only === void 0) {
         throw new Failure(
@@ -1866,7 +1876,9 @@ ${usage}`);
           () => client.workspaces.list(),
           until
         );
-        const named = workspaces.filter((w2) => w2.name === name);
+        const named = workspaces.filter(
+          (w2) => w2.name === name && w2.status !== "stopping"
+        );
         if (named.length > 1) {
           throw new Failure(
             exitCodes.usage,
@@ -2267,6 +2279,6 @@ var code = await runCli(process.argv.slice(2), {
     ask,
     hostname: hostname()
   },
-  ...false ? {} : { version: "0.2.0" }
+  ...false ? {} : { version: "0.3.0" }
 });
 process.exitCode = code;

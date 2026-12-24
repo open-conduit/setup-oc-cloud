@@ -14,10 +14,10 @@ oc-cloud --version
 In GitHub Actions:
 
 ```yaml
-- uses: open-conduit/setup-oc-cloud@v0.2.0
+- uses: open-conduit/setup-oc-cloud@v0.3.0
 ```
 
-In another CI, install a pinned version: `npm install --global @open-conduit/oc-cloud@0.2.0`. It is one file with no dependencies.
+In another CI, install a pinned version: `npm install --global @open-conduit/oc-cloud@0.3.0`. It is one file with no dependencies.
 
 ## Sign in
 
