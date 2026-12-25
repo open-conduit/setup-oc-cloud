@@ -14,10 +14,10 @@ oc-cloud --version
 In GitHub Actions:
 
 ```yaml
-- uses: open-conduit/setup-oc-cloud@v0.3.0
+- uses: open-conduit/setup-oc-cloud@v0.4.0
 ```
 
-In another CI, install a pinned version: `npm install --global @open-conduit/oc-cloud@0.3.0`. It is one file with no dependencies.
+In another CI, install a pinned version: `npm install --global @open-conduit/oc-cloud@0.4.0`. It is one file with no dependencies.
 
 ## Sign in
 
@@ -35,7 +35,7 @@ In GitHub Actions, an owner or admin makes a CI trust on the dashboard's API cre
 
 In another CI, an owner or admin issues a credential (`occ_…`) on the dashboard's API credentials page. Keep it in the CI's secrets and pass it to the step as `OC_API_TOKEN`, which wins over a login. There is no `--token` flag, because a flag shows in logs and the process list.
 
-Reading Work needs the `view` role, submitting and cancelling it `operate`, and changing config `admin`.
+Reading Work and checking a whole config (`config validate --file`) need the `view` role, submitting and cancelling Work `operate`, and reading or changing config `admin`.
 
 ## Look into Work
 
@@ -54,10 +54,10 @@ The ID can also be the Work's URL in the dashboard, which names the workspace to
 ```sh
 oc-cloud work run --scope ci --kind ci.task --binding agent \
   --title "Fix the flaky test" --body-file task.md \
-  --timeout 30m --cancel-on-timeout --idempotency-key flaky-test-1
+  --timeout 30m --cancel-on-timeout
 ```
 
-The idempotency key makes a repeated command submit once. GitHub Actions gets one by default; anywhere else, give your own.
+In GitHub Actions, that's all. Anywhere else, add `--idempotency-key` with something new for each piece of work, such as your pipeline's name and build number: running the command again with the same key within 30 days doesn't submit it twice.
 
 `oc-cloud --help` lists every command.
 

@@ -584,6 +584,15 @@ var createCloudClient = ({
         })
       )
     },
+    /** What agents finished in a month (`YYYY-MM`, UTC): this one without it. */
+    results: (workspaceId, month) => unwrap(
+      api.GET("/v1/workspaces/{workspaceId}/results", {
+        params: {
+          ...ws(workspaceId),
+          query: month === void 0 ? {} : { month }
+        }
+      })
+    ),
     work: {
       create: (workspaceId, body, { idempotencyKey = randomUUID() } = {}) => unwrap(
         api.POST("/v1/workspaces/{workspaceId}/work", {
@@ -1254,6 +1263,7 @@ The workspace is --workspace or OC_WORKSPACE: an id, a slug or an exact name.
   oc-cloud work get ID
   oc-cloud work runs ID
   oc-cloud work log ID [--run N] [--json]
+  oc-cloud results [--month YYYY-MM]
   oc-cloud --version
 
 A Work's ID can also be its URL in the dashboard, which names the workspace
@@ -1291,6 +1301,7 @@ var options = {
   limit: { type: "string" },
   cursor: { type: "string" },
   run: { type: "string" },
+  month: { type: "string" },
   json: { type: "boolean" },
   token: { type: "string" },
   help: { type: "boolean", short: "h" },
@@ -1915,12 +1926,12 @@ ${usage}`);
       case "config validate": {
         const until = now() + timeoutMs("5m");
         const w = await ready(await workspaceOf(until), until);
-        const current = await retrying(
+        const current = v.file === void 0 ? (await retrying(
           "reading the config",
           () => client.config.get(w.id),
           until
-        );
-        const next = await desired(current.config);
+        )).config : {};
+        const next = await desired(current);
         const checked = await retrying(
           "validating the config",
           () => client.config.validate(w.id, next),
@@ -1978,6 +1989,18 @@ ${usage}`);
             deps.log("The config changed meanwhile: merging again.\n");
           }
         }
+      }
+      case "results": {
+        const until = now() + timeoutMs("2m");
+        const w = await workspaceOf(until);
+        print(
+          await retrying(
+            "reading the results",
+            () => client.results(w.id, v.month),
+            until
+          )
+        );
+        return exitCodes.ok;
       }
       case "work submit": {
         const until = now() + timeoutMs("10m");
@@ -2279,6 +2302,6 @@ var code = await runCli(process.argv.slice(2), {
     ask,
     hostname: hostname()
   },
-  ...false ? {} : { version: "0.3.0" }
+  ...false ? {} : { version: "0.4.0" }
 });
 process.exitCode = code;

@@ -7,7 +7,7 @@ permissions:
   contents: read
   id-token: write
 steps:
-  - uses: open-conduit/setup-oc-cloud@v0.3.0
+  - uses: open-conduit/setup-oc-cloud@v0.4.0
   - run: oc-cloud work run --scope ci --kind ci.task --binding agent --title "Fix the flaky test"
     env:
       OC_OIDC_TRUST: ${{ vars.OC_RUN_TRUST }}
